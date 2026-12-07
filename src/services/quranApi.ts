@@ -277,6 +277,89 @@ export async function fetchMushafPage(page: number): Promise<MushafPageData> {
   return pageData;
 }
 
+export interface ChapterUthmaniVerse {
+  verseNumber: number;
+  verseKey: string;
+  textUthmani: string;
+}
+
+interface ApiByChapterResponse {
+  verses?: Array<{
+    verse_number: number;
+    verse_key: string;
+    text_uthmani?: string;
+  }>;
+  pagination?: {
+    total_pages?: number;
+  };
+}
+
+const chapterUthmaniCache = new Map<number, ChapterUthmaniVerse[]>();
+const chapterInflightRequests = new Map<number, Promise<ChapterUthmaniVerse[]>>();
+
+async function fetchChapterUthmaniPage(
+  surahId: number,
+  page: number
+): Promise<ApiByChapterResponse> {
+  const url = `${API_BASE}/verses/by_chapter/${surahId}?per_page=50&page=${page}&fields=text_uthmani`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`تعذر تحميل آيات السورة ${surahId} (HTTP ${res.status})`);
+  }
+  return (await res.json()) as ApiByChapterResponse;
+}
+
+export async function fetchChapterUthmaniVerses(
+  surahId: number
+): Promise<ChapterUthmaniVerse[]> {
+  const safeSurah = Math.max(1, Math.min(114, Math.round(surahId)));
+  const cached = chapterUthmaniCache.get(safeSurah);
+  if (cached) {
+    setBounded(chapterUthmaniCache, safeSurah, cached);
+    return cached;
+  }
+
+  const pending = chapterInflightRequests.get(safeSurah);
+  if (pending) return pending;
+
+  const req = fetchChapterUthmaniPage(safeSurah, 1)
+    .then(async (firstPage) => {
+      const totalPages = Math.max(1, firstPage.pagination?.total_pages ?? 1);
+      const allResponses: ApiByChapterResponse[] = [firstPage];
+
+      if (totalPages > 1) {
+        const restPages = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, idx) =>
+            fetchChapterUthmaniPage(safeSurah, idx + 2)
+          )
+        );
+        allResponses.push(...restPages);
+      }
+
+      const verses: ChapterUthmaniVerse[] = [];
+      for (const pageData of allResponses) {
+        if (!Array.isArray(pageData.verses)) continue;
+        for (const v of pageData.verses) {
+          verses.push({
+            verseNumber: v.verse_number,
+            verseKey: v.verse_key,
+            textUthmani: v.text_uthmani || '',
+          });
+        }
+      }
+
+      verses.sort((a, b) => a.verseNumber - b.verseNumber);
+      setBounded(chapterUthmaniCache, safeSurah, verses);
+      return verses;
+    })
+    .finally(() => {
+      chapterInflightRequests.delete(safeSurah);
+    });
+
+  chapterInflightRequests.set(safeSurah, req);
+  return req;
+}
+
 export function prefetchAdjacentPages(page: number) {
   const targets = [page - 1, page + 1, page + 2].filter(
     (p) => p >= 1 && p <= TOTAL_PAGES && !builtPageCache.has(p)

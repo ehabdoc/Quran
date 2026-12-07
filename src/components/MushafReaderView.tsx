@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -7,8 +7,12 @@ import {
   ChevronRight,
   Columns2,
   Copy,
+  Eye,
+  EyeOff,
   Home,
+  Loader2,
   Maximize2,
+  Mic,
   Minimize2,
   Palette,
   Play,
@@ -20,6 +24,10 @@ import {
   getSurahById,
   getSurahForPage,
 } from '../data/quranMetadata';
+import {
+  fetchChapterUthmaniVerses,
+  type ChapterUthmaniVerse,
+} from '../services/quranApi';
 import type {
   BookmarkItem,
   NavMode,
@@ -28,6 +36,10 @@ import type {
 } from '../types/quran';
 import { MushafPage } from './MushafPage';
 import { TajweedGuideModal } from './TajweedGuideModal';
+
+const RecitationChecker = lazy(() =>
+  import('./RecitationChecker').then((mod) => ({ default: mod.RecitationChecker }))
+);
 
 interface MushafReaderViewProps {
   position: ReadingPosition;
@@ -76,6 +88,18 @@ export function MushafReaderView({
   } | null>(null);
   const [copiedVerseKey, setCopiedVerseKey] = useState<string | null>(null);
   const [isTajweedGuideOpen, setIsTajweedGuideOpen] = useState<boolean>(false);
+  const [isRecitationOpen, setIsRecitationOpen] = useState<boolean>(false);
+  const [recitationStart, setRecitationStart] = useState<{
+    surahId: number;
+    verseNumber: number;
+  }>({
+    surahId: position.surah,
+    verseNumber: position.verse,
+  });
+  const [showRecitationVerses, setShowRecitationVerses] = useState<boolean>(false);
+  const [recitationVerses, setRecitationVerses] = useState<ChapterUthmaniVerse[]>([]);
+  const [recitationVersesLoading, setRecitationVersesLoading] = useState<boolean>(false);
+  const [recitationVersesError, setRecitationVersesError] = useState<string | null>(null);
   const [spreadMode, setSpreadMode] = useState<'single' | 'double'>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'double' : 'single'
   );
@@ -128,14 +152,22 @@ export function MushafReaderView({
     }
   };
 
-  // Keyboard shortcuts: Left/Right arrows turn pages, Escape exits fullscreen
+  // Keyboard shortcuts: Escape closes checker first, then fullscreen; Left/Right arrows turn pages
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen && !isTajweedGuideOpen) {
-        onExitFullscreen();
+      if (e.key === 'Escape') {
+        if (isRecitationOpen) {
+          e.preventDefault();
+          setIsRecitationOpen(false);
+          return;
+        }
+        if (isFullscreen && !isTajweedGuideOpen) {
+          onExitFullscreen();
+          return;
+        }
         return;
       }
-      if (navMode !== 'horizontal' || isTajweedGuideOpen) return;
+      if (navMode !== 'horizontal' || isTajweedGuideOpen || isRecitationOpen) return;
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
       if (e.key === 'ArrowLeft') {
@@ -265,6 +297,51 @@ export function MushafReaderView({
 
   const activeBookmarked = isPageBookmarked(position.page);
 
+  const handleOpenRecitation = () => {
+    const start = selectedVerse
+      ? { surahId: selectedVerse.surahId, verseNumber: selectedVerse.verseNumber }
+      : { surahId: position.surah, verseNumber: position.verse };
+    setRecitationStart(start);
+    setShowRecitationVerses(false);
+    setRecitationVersesError(null);
+    setIsRecitationOpen(true);
+  };
+
+  useEffect(() => {
+    if (!isRecitationOpen || !showRecitationVerses) return;
+    let cancelled = false;
+    setRecitationVersesLoading(true);
+    setRecitationVersesError(null);
+
+    fetchChapterUthmaniVerses(recitationStart.surahId)
+      .then((verses) => {
+        if (cancelled) return;
+        setRecitationVerses(verses);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setRecitationVersesError(
+          err instanceof Error ? err.message : 'تعذر تحميل نص الآيات.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRecitationVersesLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isRecitationOpen, showRecitationVerses, recitationStart.surahId]);
+
+  const recitationToAyah = getSurahById(recitationStart.surahId).versesCount;
+  const visibleRecitationVerses = recitationVerses.filter(
+    (v) =>
+      v.verseNumber >= recitationStart.verseNumber &&
+      v.verseNumber <= recitationToAyah
+  );
+
   const areaHeightClass = isFullscreen
     ? 'h-[100dvh]'
     : 'h-[calc(100dvh-7.5rem)]';
@@ -382,6 +459,18 @@ export function MushafReaderView({
           >
             <Palette className="h-3 w-3 text-[#1E5631] dark:text-[#34D399]" aria-hidden="true" />
             <span className="hidden md:inline">دليل التجويد</span>
+          </button>
+
+          {/* Recitation Checker */}
+          <button
+            type="button"
+            onClick={handleOpenRecitation}
+            title="تسميع"
+            aria-label="تسميع"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#D8D0C1] bg-[#FAF7F0] px-2 font-medium text-[#1C1917] hover:bg-[#EBE5D9] dark:border-[#323840] dark:bg-[#111315] dark:text-[#ECE8DF] dark:hover:bg-[#22262B] whitespace-nowrap cursor-pointer"
+          >
+            <Mic className="h-3 w-3 text-[#1E5631] dark:text-[#34D399]" aria-hidden="true" />
+            <span className="hidden md:inline">تسميع</span>
           </button>
 
           {/* Bookmark Toggle */}
@@ -610,6 +699,14 @@ export function MushafReaderView({
               </button>
               <button
                 type="button"
+                onClick={handleOpenRecitation}
+                className="flex h-7 items-center gap-1 rounded px-1.5 text-[#1E5631] hover:bg-[#1E5631]/10 dark:text-[#34D399] dark:hover:bg-[#34D399]/10 cursor-pointer"
+              >
+                <Mic className="h-3 w-3" aria-hidden="true" />
+                <span>تسميع من هنا</span>
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   onToggleBookmark({
                     surah: selectedVerse.surahId,
@@ -674,6 +771,111 @@ export function MushafReaderView({
         isOpen={isTajweedGuideOpen}
         onClose={() => setIsTajweedGuideOpen(false)}
       />
+
+      {isRecitationOpen && (
+        <div
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recitation-modal-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => setIsRecitationOpen(false)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-[#E5DFD3] bg-[#FAF7F0] shadow-xl sm:rounded-2xl dark:border-[#262A30] dark:bg-[#181B1F]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E5DFD3] px-5 py-3.5 dark:border-[#262A30]">
+              <h2
+                id="recitation-modal-title"
+                className="font-mushaf-title text-xl font-bold text-[#1C1917] dark:text-[#ECE8DF]"
+              >
+                التسميع — سورة {getSurahById(recitationStart.surahId).name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsRecitationOpen(false)}
+                aria-label="إغلاق نافذة التسميع"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#57534E] transition-colors hover:bg-[#EBE5D9] hover:text-[#1C1917] dark:text-[#A8A29E] dark:hover:bg-[#22262B] dark:hover:text-[#ECE8DF] cursor-pointer"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-4 overflow-y-auto p-4 sm:p-5">
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#E5DFD3] bg-[#FAF7F0] p-6 text-xs text-[#57534E] dark:border-[#262A30] dark:bg-[#16191D] dark:text-[#A8A29E]">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>جاري تحميل أداة التسميع...</span>
+                  </div>
+                }
+              >
+                <RecitationChecker
+                  surah={recitationStart.surahId}
+                  fromAyah={recitationStart.verseNumber}
+                  toAyah={recitationToAyah}
+                />
+              </Suspense>
+
+              <div className="rounded-xl border border-[#E5DFD3] bg-[#F3EFE6]/70 p-3.5 dark:border-[#262A30] dark:bg-[#14171B]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E]">
+                    نص الآيات برواية حفص (من الآية {recitationStart.verseNumber} إلى {recitationToAyah})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRecitationVerses((prev) => !prev)}
+                    aria-expanded={showRecitationVerses}
+                    className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D8D0C1] bg-[#FAF7F0] px-3 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EBE5D9] dark:border-[#323840] dark:bg-[#181B1F] dark:text-[#ECE8DF] dark:hover:bg-[#22262B] cursor-pointer"
+                  >
+                    {showRecitationVerses ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>إخفاء الآيات</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>إظهار الآيات</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {showRecitationVerses && (
+                  <div className="mt-3 max-h-64 overflow-y-auto rounded-lg border border-[#E5DFD3] bg-[#FAF7F0] p-3.5 dark:border-[#262A30] dark:bg-[#16191D]">
+                    {recitationVersesLoading ? (
+                      <div className="flex items-center justify-center gap-2 py-4 text-xs text-[#57534E] dark:text-[#A8A29E]">
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>جاري تحميل نص الآيات...</span>
+                      </div>
+                    ) : recitationVersesError ? (
+                      <p className="text-xs text-[#991B1B] dark:text-[#FCA5A5]">
+                        {recitationVersesError}
+                      </p>
+                    ) : visibleRecitationVerses.length > 0 ? (
+                      <p
+                        dir="rtl"
+                        className="font-mushaf-title text-lg leading-[2.2] text-[#1C1917] dark:text-[#ECE8DF]"
+                      >
+                        {visibleRecitationVerses.map((v) => (
+                          <span key={v.verseKey}>
+                            {v.textUthmani}{' '}
+                            <span className="mx-0.5 text-sm font-semibold text-[#1E5631] tabular-nums dark:text-[#34D399]">
+                              ﴿{v.verseNumber}﴾
+                            </span>{' '}
+                          </span>
+                        ))}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

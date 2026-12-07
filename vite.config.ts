@@ -63,6 +63,7 @@ export default defineConfig(() => {
         workbox: {
           // Cache strictly the lightweight app shell; never cache Quran pages, QCF fonts, or audio streams offline
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
         },
         devOptions: {
