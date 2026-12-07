@@ -1,0 +1,6 @@
+{
+  "name": "مصحف المدينة المنورة",
+  "description": "تطبيق خفيف لقراءة القرآن الكريم برسم مصحف المدينة المنورة وتلاوة صوتية موثوقة",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

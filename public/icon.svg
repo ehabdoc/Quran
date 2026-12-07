@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#1E5631" />
+  <rect x="44" y="44" width="424" height="424" rx="68" fill="none" stroke="#D4AF37" stroke-width="10" stroke-opacity="0.7" />
+  <g transform="translate(256 256)">
+    <!-- Open Mushaf Left & Right Pages -->
+    <path d="M -12 -86 C -52 -106 -108 -106 -142 -90 L -142 84 C -106 70 -50 70 -12 92 Z" fill="#FAF7F0" />
+    <path d="M 12 -86 C 52 -106 108 -106 142 -90 L 142 84 C 106 70 50 70 12 92 Z" fill="#F3EFE6" />
+    <path d="M -12 -86 L -12 92 L 12 92 L 12 -86 C 4 -78 -4 -78 -12 -86 Z" fill="#D4AF37" />
+    <!-- Geometric Page Lines -->
+    <g stroke="#1E5631" stroke-width="8" stroke-linecap="round" opacity="0.45">
+      <line x1="-114" y1="-48" x2="-38" y2="-48" />
+      <line x1="-114" y1="-16" x2="-38" y2="-16" />
+      <line x1="-114" y1="16" x2="-38" y2="16" />
+      <line x1="-114" y1="48" x2="-38" y2="48" />
+      <line x1="38" y1="-48" x2="114" y2="-48" />
+      <line x1="38" y1="-16" x2="114" y2="-16" />
+      <line x1="38" y1="16" x2="114" y2="16" />
+      <line x1="38" y1="48" x2="114" y2="48" />
+    </g>
+  </g>
+</svg>
